@@ -182,6 +182,8 @@ $colPacApPat  = buscarColumna($colsPaciente, ['paterno', 'apellido']) ?? 'apelli
 $colPacApMat  = buscarColumna($colsPaciente, ['materno']);
 $colPacCurp   = buscarColumna($colsPaciente, ['curp']);
 $colPacTel    = buscarColumna($colsPaciente, ['telefono', 'tel']);
+$colPacGenero = buscarColumna($colsPaciente, ['genero', 'sexo']);
+$colPacCorreo = buscarColumna($colsPaciente, ['correo', 'correo_electronico', 'email']);
 $colPacFnac   = buscarColumna($colsPaciente, ['nacimiento', 'fecha']);
 $colPacEdad   = buscarColumna($colsPaciente, ['edad']);
 
@@ -223,6 +225,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["registrar_paciente"])
     $curp             = strtoupper(trim($_POST['curp'] ?? ''));
     $correo           = trim($_POST['correo'] ?? '');
     $telefono         = trim($_POST['telefono'] ?? '');
+    $genero = strtoupper(trim($_POST['genero'] ?? ''));
     $fecha_nacimiento = trim($_POST['fecha_nacimiento'] ?? '');
     $edad_input       = trim($_POST['edad'] ?? '');
     $nombre_paciente  = trim($_POST['nombre_paciente'] ?? '');
@@ -250,6 +253,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["registrar_paciente"])
 
     if ($nombre_paciente === '' || $apellido_paterno === '') {
         $erroresPac[] = "El nombre y el apellido paterno del paciente son obligatorios.";
+    }
+    if ($genero === '') {
+        $erroresPac[] = "Seleccione el género del paciente.";
     }
     if ($nombre_usuario === '' || strlen($nombre_usuario) < 4) {
         $erroresPac[] = "El nombre de usuario debe tener al menos 4 caracteres.";
@@ -427,6 +433,16 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["registrar_paciente"])
                         $valorAsignar = ($telefono !== '') ? $telefono : '0000000000';
                         $incluir = true;
                     }
+                } elseif ($colPacGenero && $cName === $colPacGenero) {
+                    $valorAsignar = $genero;
+                    $incluir = true;
+                    
+                } elseif ($colPacCorreo && $cName === $colPacCorreo) {
+                    if ($correo !== '' || (!$isNull && !$hasDef)) {
+                        $valorAsignar = ($correo !== '') ? $correo : null;
+                        $incluir = true;
+                    }
+                
                 } elseif ($cName === $colPacFnac) {
                     if ($fecha_nacimiento !== '' || (!$isNull && !$hasDef)) {
                         $valorAsignar = ($fecha_nacimiento !== '') ? $fecha_nacimiento : date('Y-m-d', strtotime("-{$edadCalculada} years"));
@@ -1041,7 +1057,7 @@ $cedulaPreviaUtf8   = aUtf8($cedula_sel);
 
 <header>
     <h1>Sistema de Gestión Clínica</h1>
-    <p>Registro de Pacientes, Agendado y Cancelación de Citas con Reembolso en SQL Server</p>
+    <p>Registro de Pacientes, Agendado y Cancelación de Citas</p>
 </header>
 
 <div class="container">
@@ -1101,6 +1117,15 @@ $cedulaPreviaUtf8   = aUtf8($cedula_sel);
                         <input type="number" name="edad" id="edad" min="0" max="120"
                                value="<?= htmlspecialchars($pac_edad_val) ?>" placeholder="Años" required>
                     </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="genero">Género *</label>
+                    <select name="genero" id="genero" required>
+                        <option value="">-- Seleccione --</option>
+                        <option value="F" <?= (($_POST['genero'] ?? '') === 'F') ? 'selected' : '' ?>>Femenino (F)</option>
+                         <option value="M" <?= (($_POST['genero'] ?? '') === 'M') ? 'selected' : '' ?>>Masculino (M)</option>
+                    </select>
                 </div>
 
                 <div class="form-group">
@@ -1198,12 +1223,19 @@ $cedulaPreviaUtf8   = aUtf8($cedula_sel);
                     <span id="textoDisponibilidad">Seleccione primero la <strong>fecha</strong> y la <strong>hora</strong> para mostrar los médicos disponibles.</span>
                 </div>
 
-                <div class="form-group">
-                    <label for="cedula_profesional">3. Médico Disponible *</label>
-                    <select name="cedula_profesional" id="cedula_profesional" required onchange="mostrarHorarioDoctor()">
-                        <option value="">-- Primero elija fecha y hora --</option>
-                    </select>
-                </div>
+               <div class="form-group">
+    <label for="filtro_especialidad">3. Especialidad *</label>
+    <select id="filtro_especialidad" onchange="actualizarDoctoresDisponibles()">
+        <option value="">-- Todas las especialidades --</option>
+    </select>
+</div>
+
+<div class="form-group">
+    <label for="cedula_profesional">4. Médico Disponible *</label>
+    <select name="cedula_profesional" id="cedula_profesional" required onchange="mostrarHorarioDoctor()">
+        <option value="">-- Primero elija fecha y hora --</option>
+    </select>
+</div>
 
                 <div id="infoHorario" class="horario-box" style="display:none;">
                     <strong>Turnos del médico seleccionado:</strong>
@@ -1219,10 +1251,6 @@ $cedulaPreviaUtf8   = aUtf8($cedula_sel);
     <div>
         <div class="card">
             <h2>3. Citas Médicas y Cancelación con Reembolso</h2>
-            <p style="font-size: 0.9rem; color: var(--muted); margin-bottom: 0.75rem;">
-                [Cálculo vía SQL Server (<code>dbo.fn_CalcularPorcentajeReembolso</code> y <code>dbo.fn_CalcularMontoDevolucion</code>):
-                <strong>100%</strong> (&gt; 48h), <strong>50%</strong> (&gt; 24h a 48h), <strong>0%</strong> (&lt; 24h).
-            </p>
 
             <?php if (!empty($exitoCanc)): ?>
                 <div class="alert alert-success">
@@ -1357,9 +1385,55 @@ $cedulaPreviaUtf8   = aUtf8($cedula_sel);
         });
     }
 
+    function llenarEspecialidades() {
+        const selectEsp = document.getElementById('filtro_especialidad');
+        const especialidades = [...new Set(
+            todosDoctores
+                .map(d => (d.nombre_especialidad || '').trim())
+                .filter(e => e !== '')
+        )].sort();
+
+        selectEsp.innerHTML = '<option value="">-- Todas las especialidades --</option>';
+        especialidades.forEach(esp => {
+            const opt = document.createElement('option');
+            opt.value = esp;
+            opt.textContent = esp;
+            selectEsp.appendChild(opt);
+        });
+    }
+
+    function seleccionarDoctor(cedula) {
+        const inputCedula = document.getElementById('cedula_profesional');
+        inputCedula.value = cedula;
+
+        document.querySelectorAll('.doctor-item').forEach(el => {
+            el.classList.toggle('seleccionado', el.dataset.cedula === String(cedula).trim());
+        });
+
+        mostrarHorarioDoctor();
+    }
+
+    function llenarEspecialidades() {
+        const selectEsp = document.getElementById('filtro_especialidad');
+        const especialidades = [...new Set(
+            todosDoctores
+                .map(d => (d.nombre_especialidad || '').trim())
+                .filter(e => e !== '')
+        )].sort();
+
+        selectEsp.innerHTML = '<option value="">-- Todas las especialidades --</option>';
+        especialidades.forEach(esp => {
+            const opt = document.createElement('option');
+            opt.value = esp;
+            opt.textContent = esp;
+            selectEsp.appendChild(opt);
+        });
+    }
+
     function actualizarDoctoresDisponibles() {
-        const fecha = document.getElementById('fecha_realizacion_cita').value;
-        const hora  = document.getElementById('hora_cita').value;
+        const fecha      = document.getElementById('fecha_realizacion_cita').value;
+        const hora       = document.getElementById('hora_cita').value;
+        const espSel     = document.getElementById('filtro_especialidad').value;
         const selectDoc  = document.getElementById('cedula_profesional');
         const txtDisp    = document.getElementById('textoDisponibilidad');
         const boxHorario = document.getElementById('infoHorario');
@@ -1374,7 +1448,7 @@ $cedulaPreviaUtf8   = aUtf8($cedula_sel);
         }
 
         if (!fecha || !hora) {
-            selectDoc.innerHTML = '<option value="">-- Primero elija fecha y hora (' + todosDoctores.length + ' médicos en total) --</option>';
+            selectDoc.innerHTML = '<option value="">-- Primero elija fecha y hora --</option>';
             txtDisp.innerHTML = 'Seleccione primero la <strong>fecha</strong> y la <strong>hora</strong> para mostrar los médicos disponibles.';
             return;
         }
@@ -1386,30 +1460,37 @@ $cedulaPreviaUtf8   = aUtf8($cedula_sel);
             return;
         }
 
-        const disponibles = todosDoctores.filter(doc => doctorDisponibleEn(doc.cedula_profesional, fecha, hora));
+        const disponibles = todosDoctores.filter(doc => {
+            if (!doctorDisponibleEn(doc.cedula_profesional, fecha, hora)) return false;
+            if (espSel && (doc.nombre_especialidad || '').trim() !== espSel) return false;
+            return true;
+        });
 
         if (disponibles.length === 0) {
-            selectDoc.innerHTML = '<option value="">-- Ningún médico disponible en este horario --</option>';
-            txtDisp.innerHTML = '<span style="color:#b91c1c;">Ninguno de los ' + todosDoctores.length + ' médicos labora o está libre el <strong>' + fecha + '</strong> a las <strong>' + hora + '</strong>.</span>';
-        } else {
-            txtDisp.innerHTML = '<span style="color:#065f46;"><strong>' + disponibles.length + ' médico(s) disponible(s)</strong> para el ' + fecha + ' a las ' + hora + ':</span>';
+            selectDoc.innerHTML = '<option value="">-- Ningún médico disponible --</option>';
+            txtDisp.innerHTML = '<span style="color:#b91c1c;">Ningún médico disponible para <strong>' + fecha + '</strong> a las <strong>' + hora + '</strong>' + (espSel ? ' en <strong>' + espSel + '</strong>' : '') + '.</span>';
+            return;
+        }
 
-            const optDefault = document.createElement('option');
-            optDefault.value = '';
-            optDefault.textContent = '-- Seleccione un médico disponible (' + disponibles.length + ') --';
-            selectDoc.appendChild(optDefault);
+        txtDisp.innerHTML = '<span style="color:#065f46;"><strong>' + disponibles.length + ' médico(s) disponible(s)</strong> para el ' + fecha + ' a las ' + hora + ':</span>';
 
-            disponibles.forEach(doc => {
-                const opt = document.createElement('option');
-                opt.value = doc.cedula_profesional;
-                const costo = parseFloat(doc.costo_esp || 0).toFixed(2);
-                opt.textContent = `Dr(a). ${doc.nombre_doctor} — ${doc.nombre_especialidad} ($${costo} | Cons. ${doc.num_consultorio})`;
-                if (cedulaPrevia && String(cedulaPrevia).trim() === String(doc.cedula_profesional).trim()) {
-                    opt.selected = true;
-                }
-                selectDoc.appendChild(opt);
-            });
+        const optDefault = document.createElement('option');
+        optDefault.value = '';
+        optDefault.textContent = '-- Seleccione un médico (' + disponibles.length + ') --';
+        selectDoc.appendChild(optDefault);
 
+        disponibles.forEach(doc => {
+            const opt = document.createElement('option');
+            opt.value = String(doc.cedula_profesional).trim();
+            const costo = parseFloat(doc.costo_esp || 0).toFixed(2);
+            opt.textContent = `Dr(a). ${doc.nombre_doctor} ($${costo} · Cons. ${doc.num_consultorio})`;
+            if (cedulaPrevia && String(cedulaPrevia).trim() === opt.value) {
+                opt.selected = true;
+            }
+            selectDoc.appendChild(opt);
+        });
+
+        if (selectDoc.value) {
             mostrarHorarioDoctor();
         }
     }
@@ -1431,25 +1512,8 @@ $cedulaPreviaUtf8   = aUtf8($cedula_sel);
         }
     }
 
-    function validarFormularioCliente() {
-        const fecha = document.getElementById('fecha_realizacion_cita').value;
-        const hora  = document.getElementById('hora_cita').value;
-        const doc   = document.getElementById('cedula_profesional').value;
-
-        if (!fecha || !hora || !doc) {
-            alert('Seleccione fecha, hora y un médico disponible.');
-            return false;
-        }
-
-        const seleccionada = new Date(fecha + 'T' + hora);
-        if (seleccionada <= new Date()) {
-            alert('La fecha y hora de la cita deben ser posteriores al momento actual.');
-            return false;
-        }
-        return true;
-    }
-
     document.addEventListener('DOMContentLoaded', () => {
+        llenarEspecialidades();
         const inputFecha = document.getElementById('fecha_realizacion_cita');
         const inputHora  = document.getElementById('hora_cita');
         ['input', 'change', 'keyup', 'blur'].forEach(evt => {
