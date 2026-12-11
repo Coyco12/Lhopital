@@ -805,15 +805,16 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["cancelar_cita"])) {
                  $colsCalculadasCanc = array_flip(obtenerColumnasCalculadas($conn, 'CITA_CANCELADA'));
 
                 foreach ($esqCitaCancelada as $meta) {
-                   
-                    if ($isIdent || isset($colsCalculadasCanc[strtolower($cName)])) {
-                        continue;
-                    }
-                    $cName   = $meta['COLUMN_NAME'];
+                   $cName   = $meta['COLUMN_NAME'];
                     $dType   = strtolower($meta['DATA_TYPE']);
                     $isNull  = ($meta['IS_NULLABLE'] === 'YES');
                     $hasDef  = ($meta['COLUMN_DEFAULT'] !== null);
                     $isIdent = ((int)$meta['IS_IDENTITY'] === 1);
+                    
+                    if ($isIdent || isset($colsCalculadasCanc[strtolower($cName)])) {
+                        continue;
+                    }
+                    
 
                     if ($isIdent || stripos((string)$meta['COLUMN_DEFAULT'], 'computed') !== false) {
                         continue;
