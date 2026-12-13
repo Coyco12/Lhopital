@@ -37,7 +37,7 @@ $tieneFnMonto      = existeFuncionEscalar($conn, 'dbo.fn_CalcularMontoDevolucion
 // 2. Detección de columnas clave
 $colUsrId     = buscarColumna($colsUsuario, ['id_usuario', 'id']) ?? 'id_usuario';
 $colUsrNick   = buscarColumna($colsUsuario, ['nombre_usuario', 'usuario', 'username']);
-$colUsrPass   = buscarColumna($colsUsuario, ['hash', 'contraseña', 'contrasena', 'password', 'clave']);
+$colUsrPass   = buscarColumna($colsUsuario, ['hash', 'password', 'clave']);
 $colUsrCurp   = buscarColumna($colsUsuario, ['curp']);
 $colUsrCorreo = buscarColumna($colsUsuario, ['correo', 'email']);
 $colUsrTel    = buscarColumna($colsUsuario, ['telefono', 'tel', 'celular']);
@@ -320,8 +320,11 @@ $nombreSesionPac    = $_SESSION['nombre_paciente'] ?? 'Paciente';
                     </div>
                     <div class="form-group">
                         <label for="edad">Edad *</label>
-                        <input type="number" name="edad" id="edad" min="0" max="120"
-                               value="<?= htmlspecialchars($pac_edad_val) ?>" placeholder="Años" required>
+                        <div id="edadTexto" style="padding:0.75rem; border:1px solid var (--border); border-radius: 6px;background-color: #f8fafc; font-weight: 600; min-height: 46px; display: flex; align-items: center;">
+                            <?= ($pac_edad_val !== '') ? htmlspecialchars($pac_edad_val) . ' años' : '—' ?>
+                        </div>
+                        <input type="hidden" name="edad" id="edad" min="0" max="120"
+                               value="<?= htmlspecialchars($pac_edad_val) ?>">
                     </div>
                 </div>
 
@@ -545,21 +548,29 @@ $nombreSesionPac    = $_SESSION['nombre_paciente'] ?? 'Paciente';
     const cedulaPrevia   = <?= json_encode($cedulaPreviaUtf8, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?: '""' ?>;
 
     function calcularEdadCliente() {
-        const fnac = document.getElementById('fecha_nacimiento').value;
-        const inputEdad = document.getElementById('edad');
-        if (!fnac) return;
+    const fnac = document.getElementById('fecha_nacimiento').value;
+    const inputEdad = document.getElementById('edad');
+    const textoEdad = document.getElementById('edadTexto');
 
-        const hoy = new Date();
-        const nac = new Date(fnac + 'T00:00:00');
-        let edad = hoy.getFullYear() - nac.getFullYear();
-        const mes = hoy.getMonth() - nac.getMonth();
-        if (mes < 0 || (mes === 0 && hoy.getDate() < nac.getDate())) {
-            edad--;
-        }
-        if (edad >= 0) {
-            inputEdad.value = edad;
-        }
+    if (!fnac) {
+        if (inputEdad) inputEdad.value = '';
+        if (textoEdad) textoEdad.textContent = '—';
+        return;
     }
+
+    const hoy = new Date();
+    const nac = new Date(fnac + 'T00:00:00');
+    let edad = hoy.getFullYear() - nac.getFullYear();
+    const mes = hoy.getMonth() - nac.getMonth();
+    if (mes < 0 || (mes === 0 && hoy.getDate() < nac.getDate())) {
+        edad--;
+    }
+
+    if (edad >= 0) {
+        if (inputEdad) inputEdad.value = edad;
+        if (textoEdad) textoEdad.textContent = edad + (edad === 1 ? ' año' : ' años');
+    }
+}
 
     function doctorDisponibleEn(cedula, fechaStr, horaStr) {
         const ced = String(cedula).trim();
