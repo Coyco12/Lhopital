@@ -18,7 +18,7 @@ $pac_ap_mat_val    = $_POST['apellido_materno'] ?? '';
 
 if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["registrar_paciente"])) {
     $nombre_usuario   = trim($_POST['nombre_usuario'] ?? '');
-    $contraseña       = $_POST['contraseña'] ?? '';
+    $password       = $_POST['password'] ?? '';
     $curp             = strtoupper(trim($_POST['curp'] ?? ''));
     $correo           = trim($_POST['correo'] ?? '');
     $telefono         = trim($_POST['telefono'] ?? '');
@@ -59,7 +59,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["registrar_paciente"])
     if ($nombre_usuario === '' || strlen($nombre_usuario) < 4) {
         $erroresPac[] = "El nombre de usuario debe tener al menos 4 caracteres.";
     }
-    if ($contraseña === '' || strlen($contraseña) < 6) {
+    if ($password === '' || strlen($password) < 6) {
         $erroresPac[] = "La contraseña debe tener al menos 6 caracteres.";
     }
     if (!filter_var($correo, FILTER_VALIDATE_EMAIL)) {
@@ -130,7 +130,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["registrar_paciente"])
                         $valorAsignar = $nombre_usuario;
                         $incluir = true;
                     } elseif ($cName === $colUsrPass) {
-                        $valorAsignar = password_hash($contraseña, PASSWORD_BCRYPT);
+                        $valorAsignar = password_hash($password, PASSWORD_BCRYPT);
                         $incluir = true;
                     } elseif ($cName === $colUsrCurp) {
                         if ($curp !== '' || (!$isNull && !$hasDef)) {
