@@ -221,7 +221,7 @@ $colCancMotivo = buscarColumna($colsCitaCancelada, ['motivo', 'observacion']);
 // =========================================================================
 if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["registrar_paciente"])) {
     $nombre_usuario   = trim($_POST['nombre_usuario'] ?? '');
-    $contrasena       = $_POST['contrasena'] ?? '';
+    $contraseña       = $_POST['contraseña'] ?? '';
     $curp             = strtoupper(trim($_POST['curp'] ?? ''));
     $correo           = trim($_POST['correo'] ?? '');
     $telefono         = trim($_POST['telefono'] ?? '');
@@ -260,7 +260,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["registrar_paciente"])
     if ($nombre_usuario === '' || strlen($nombre_usuario) < 4) {
         $erroresPac[] = "El nombre de usuario debe tener al menos 4 caracteres.";
     }
-    if ($contrasena === '' || strlen($contrasena) < 6) {
+    if ($contraseña === '' || strlen($contraseña) < 6) {
         $erroresPac[] = "La contraseña debe tener al menos 6 caracteres.";
     }
     if (!filter_var($correo, FILTER_VALIDATE_EMAIL)) {
@@ -329,7 +329,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["registrar_paciente"])
                         $valorAsignar = $nombre_usuario;
                         $incluir = true;
                     } elseif ($cName === $colUsrPass) {
-                        $valorAsignar = password_hash($contrasena, PASSWORD_BCRYPT);
+                        $valorAsignar = password_hash($contraseña, PASSWORD_BCRYPT);
                         $incluir = true;
                     } elseif ($cName === $colUsrCurp) {
                         if ($curp !== '' || (!$isNull && !$hasDef)) {
@@ -1155,8 +1155,8 @@ $cedulaPreviaUtf8   = aUtf8($cedula_sel);
                                value="<?= htmlspecialchars($pac_usuario_val) ?>" placeholder="Ej. alex_m" required>
                     </div>
                     <div class="form-group">
-                        <label for="contrasena">Contraseña *</label>
-                        <input type="password" name="contrasena" id="contrasena"
+                        <label for="contraseña">Contraseña *</label>
+                        <input type="password" name="contraseña" id="contraseña"
                                placeholder="Mínimo 6 caracteres" required>
                     </div>
                 </div>
