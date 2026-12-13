@@ -129,7 +129,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['login_paciente'])) {
                 <label for="identificador">Usuario o Correo Electrónico *</label>
                 <input type="text" name="identificador" id="identificador"
                        value="<?= htmlspecialchars(aUtf8($identificadorVal)) ?>"
-                       placeholder="Ej. alex_m o paciente@correo.com" required>
+                       placeholder="Usuario" required>
             </div>
 
             <div class="form-group">
@@ -138,7 +138,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['login_paciente'])) {
                        placeholder="Ingrese su contraseña" required>
             </div>
 
-            <button type="submit" name="login_paciente">Entrar como Paciente</button>
+            <button type="submit" name="login_paciente">Ingresar</button>
         </form>
     </div>
 </div>
