@@ -18,7 +18,7 @@ $pac_ap_mat_val    = $_POST['apellido_materno'] ?? '';
 
 if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["registrar_paciente"])) {
     $nombre_usuario   = trim($_POST['nombre_usuario'] ?? '');
-    $password       = $_POST['password'] ?? '';
+    $password      = $_POST['password'] ?? '';
     $curp             = strtoupper(trim($_POST['curp'] ?? ''));
     $correo           = trim($_POST['correo'] ?? '');
     $telefono         = trim($_POST['telefono'] ?? '');
@@ -30,6 +30,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["registrar_paciente"])
     $apellido_materno = trim($_POST['apellido_materno'] ?? '');
 
     // 1. Calcular y validar edad
+    $fecha_nacimiento = trim($_POST['fecha_nacimiento'] ?? '');
+    $edad_input       = trim($_POST['edad'] ?? '');
+
     $edadCalculada = null;
     if ($fecha_nacimiento !== '') {
         if ($fecha_nacimiento > date('Y-m-d')) {
@@ -44,7 +47,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["registrar_paciente"])
     }
 
     if ($edadCalculada === null) {
-        $erroresPac[] = "Ingrese la fecha de nacimiento o la edad del paciente.";
+        $erroresPac[] = "Ingrese la fecha de nacimiento del paciente.";
     } elseif ($edadCalculada < 0 || $edadCalculada > 120) {
         $erroresPac[] = "La edad debe estar entre 0 y 120 años.";
     }
