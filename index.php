@@ -678,6 +678,7 @@ $nombreSesionPac    = $_SESSION['nombre_paciente'] ?? 'Paciente';
             texto.innerHTML = horariosTexto[cedula].join('<br>');
             box.style.display = 'block';
         } else if (cedula) {
+            texto.innerHTML = '<em>Disponible.</em>';
             box.style.display = 'block';
         } else {
             box.style.display = 'none';
