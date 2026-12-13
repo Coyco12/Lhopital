@@ -167,7 +167,7 @@ $tieneFnMonto      = existeFuncionEscalar($conn, 'dbo.fn_CalcularMontoDevolucion
 // Columnas de USUARIO
 $colUsrId     = buscarColumna($colsUsuario, ['id_usuario', 'id']) ?? 'id_usuario';
 $colUsrNick   = buscarColumna($colsUsuario, ['nombre_usuario', 'usuario', 'username']);
-$colUsrPass   = buscarColumna($colsUsuario, ['hash', 'contrasena', 'password', 'clave']);
+$colUsrPass   = buscarColumna($colsUsuario, ['hash', 'contraseña', 'password', 'clave']);
 $colUsrCurp   = buscarColumna($colsUsuario, ['curp']);
 $colUsrCorreo = buscarColumna($colsUsuario, ['correo', 'email']);
 $colUsrTel    = buscarColumna($colsUsuario, ['telefono', 'tel', 'celular']);
