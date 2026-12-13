@@ -22,7 +22,7 @@ $colsPaciente = array_column($esqPaciente, 'COLUMN_NAME');
 
 $colUsrId     = buscarColumna($colsUsuario, ['id_usuario', 'id']) ?? 'id_usuario';
 $colUsrNick   = buscarColumna($colsUsuario, ['nombre_usuario', 'usuario', 'username']);
-$colUsrPass   = buscarColumna($colsUsuario, ['contraseña', 'hash', 'contrasena', 'password', 'clave']);
+$colUsrPass   = buscarColumna($colsUsuario, ['password', 'hash', 'contrasena', 'clave']);
 $colUsrCorreo = buscarColumna($colsUsuario, ['correo', 'email']);
 
 $colPacId     = buscarColumna($colsPaciente, ['id_paciente', 'id']) ?? 'id_paciente';
@@ -133,8 +133,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['login_paciente'])) {
             </div>
 
             <div class="form-group">
-                <label for="contrasena">Contraseña *</label>
-                <input type="password" name="contrasena" id="contrasena"
+                <label for="password">Contraseña *</label>
+                <input type="password" name="password" id="password"
                        placeholder="Ingrese su contraseña" required>
             </div>
 
