@@ -1,7 +1,4 @@
 <?php
-
-ini_set('display_errors', '1');
-error_reporting(E_ALL);
 // login_paciente.php
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -38,7 +35,6 @@ $identificadorVal = trim($_POST['identificador'] ?? '');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['login_paciente'])) {
     $claveIngresada = $_POST['password'] ?? '';
-    
     if ($identificadorVal === '' || $claveIngresada === '') {
         $errorLogin = 'Ingrese su usuario o correo electrónico y su contraseña.';
     } elseif (!$colUsrPass) {
@@ -87,6 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['login_paciente'])) {
                     $errorLogin = 'Esta cuenta no está registrada como paciente.';
                 } else {
                     session_regenerate_id(true);
+                    $_SESSION = [];
                     $_SESSION['rol']             = 'paciente';
                     $_SESSION['id_usuario']      = $idUsuario;
                     $_SESSION['id_paciente']     = $pacienteRow['id_paciente'];
