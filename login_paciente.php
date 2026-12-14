@@ -8,9 +8,9 @@ require_once __DIR__ . '/conexion.php';
 require_once __DIR__ . '/helpers.php';
 date_default_timezone_set('America/Mexico_City');
 
-// Si ya hay un paciente autenticado, pasar directo a index.php
+// Si ya hay un paciente autenticado, pasar directo a portal_paciente.php
 if (!empty($_SESSION['id_paciente']) && ($_SESSION['rol'] ?? '') === 'paciente') {
-    header('Location: index.php');
+    header('Location: portal_paciente.php');
     exit;
 }
 
@@ -22,7 +22,7 @@ $colsPaciente = array_column($esqPaciente, 'COLUMN_NAME');
 
 $colUsrId     = buscarColumna($colsUsuario, ['id_usuario', 'id']) ?? 'id_usuario';
 $colUsrNick   = buscarColumna($colsUsuario, ['nombre_usuario', 'usuario', 'username']);
-$colUsrPass   = buscarColumna($colsUsuario, ['password', 'hash', 'contrasena', 'clave']);
+$colUsrPass   = buscarColumna($colsUsuario, ['password', 'hash', 'clave']);
 $colUsrCorreo = buscarColumna($colsUsuario, ['correo', 'email']);
 
 $colPacId     = buscarColumna($colsPaciente, ['id_paciente', 'id']) ?? 'id_paciente';
@@ -35,6 +35,7 @@ $identificadorVal = trim($_POST['identificador'] ?? '');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['login_paciente'])) {
     $claveIngresada = $_POST['password'] ?? '';
+    var_dump($identificadorVal, $claveIngresada); // Debugging line to check values
     if ($identificadorVal === '' || $claveIngresada === '') {
         $errorLogin = 'Ingrese su usuario o correo electrónico y su contraseña.';
     } elseif (!$colUsrPass) {
@@ -89,7 +90,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['login_paciente'])) {
                     $_SESSION['nombre_paciente'] = aUtf8($pacienteRow['nombre_paciente'] ?? $identificadorVal);
                     $_SESSION['usuario_login']   = aUtf8($identificadorVal);
 
-                    header('Location: index.php');
+                    header('Location: portal_paciente.php');
                     exit;
                 }
             } else {
@@ -143,6 +144,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['login_paciente'])) {
         <!-- Texto con enlace hacia registro_paciente.php -->
         <p style="margin-top: 1rem; text-align: center; font-size: 0.9rem;">
             ¿Aún no tienes cuenta? <a href="formulario_registro_pacientes.php" style="font-weight: 600;">Crea tu cuenta de paciente aquí</a>
+        </p>
+
+           <p style="text-align: center; margin-top: 0.75rem;">
+           <a href="index.php">← Volver al inicio</a>
         </p>
     </div>
 </div>

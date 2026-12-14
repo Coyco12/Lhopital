@@ -7,20 +7,7 @@ if (session_status() === PHP_SESSION_NONE) {
 // Si ya existe una sesión activa, redirigir a la vista correspondiente
 $rol = strtolower(trim((string)($_SESSION['rol'] ?? '')));
 
-if (!empty($_SESSION['id_paciente']) || $rol === 'paciente') {
-    header('Location: portal_paciente.php');
-    exit;
-}
 
-if (!empty($_SESSION['id_empleado']) || $rol === 'doctor') {
-    header('Location: portal_doctor.php');
-    exit;
-}
-
-if ($rol === 'recepcionista') {
-    header('Location: portal_recepcionista.php');
-    exit;
-}
 ?>
 <!DOCTYPE html>
 <html lang="es">

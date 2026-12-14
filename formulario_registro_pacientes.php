@@ -25,7 +25,7 @@ $colsPaciente = array_column($esqPaciente, 'COLUMN_NAME');
 
 $colUsrId     = buscarColumna($colsUsuario, ['id_usuario', 'id']) ?? 'id_usuario';
 $colUsrNick   = buscarColumna($colsUsuario, ['nombre_usuario', 'usuario', 'username']);
-$colUsrPass   = buscarColumna($colsUsuario, ['hash', 'contraseña', 'contrasena', 'password', 'clave']);
+$colUsrPass   = buscarColumna($colsUsuario, ['hash', 'password', 'clave']);
 $colUsrCurp   = buscarColumna($colsUsuario, ['curp']);
 $colUsrCorreo = buscarColumna($colsUsuario, ['correo', 'email']);
 $colUsrTel    = buscarColumna($colsUsuario, ['telefono', 'tel', 'celular']);
@@ -103,28 +103,33 @@ require_once __DIR__ . '/modulos/registrar_paciente.php';
                 </div>
             </div>
 
-            <div style="display:grid; grid-template-columns: 1.2fr 0.6fr 1fr; gap: 0.75rem;">
+            <div style="display:grid; grid-template-columns: 1.2fr 0.7fr 1fr; gap: 0.75rem; align-items: end;">
                 <div class="form-group">
                     <label for="fecha_nacimiento">Fecha de Nacimiento *</label>
                     <input type="date" name="fecha_nacimiento" id="fecha_nacimiento"
-                           max="<?= date('Y-m-d') ?>"
-                           value="<?= htmlspecialchars(aUtf8($pac_fnac_val)) ?>"
-                           onchange="calcularEdadCliente()" required>
-                </div>
-                <div class="form-group">
-                    <label for="edad">Edad *</label>
-                    <input type="number" name="edad" id="edad" min="0" max="120"
-                           value="<?= htmlspecialchars(aUtf8($pac_edad_val)) ?>" placeholder="Años" required>
-                </div>
-                <div class="form-group">
-                    <label for="genero">Género *</label>
-                    <select name="genero" id="genero" required>
-                        <option value="">-- Seleccione --</option>
-                        <option value="F" <?= (($_POST['genero'] ?? '') === 'F') ? 'selected' : '' ?>>Femenino (F)</option>
-                        <option value="M" <?= (($_POST['genero'] ?? '') === 'M') ? 'selected' : '' ?>>Masculino (M)</option>
-                    </select>
-                </div>
+                     max="<?= date('Y-m-d') ?>"
+                    value="<?= htmlspecialchars(aUtf8($pac_fnac_val)) ?>"
+                    onchange="calcularEdadCliente()" required>
             </div>
+
+            <div class="form-group">
+                <label>Edad</label>
+                <div id="edadTexto"
+                style="padding: 0.65rem 0.75rem; border: 1px solid var(--border, #d0d7de); border-radius: 6px; background-color: #f8fafc; font-weight: 600; min-height: 42px; display: flex; align-items: center;">
+                <?= ($pac_edad_val !== '') ? htmlspecialchars(aUtf8($pac_edad_val)) . ((int)$pac_edad_val === 1 ? ' año' : ' años') : '—' ?>
+            </div>
+                <input type="hidden" name="edad" id="edad" value="<?= htmlspecialchars(aUtf8($pac_edad_val)) ?>">
+            </div>
+
+            <div class="form-group">
+                <label for="genero">Género *</label>
+                <select name="genero" id="genero" required>
+                <option value="">Seleccionar</option>
+                <option value="F" <?= (($_POST['genero'] ?? '') === 'F') ? 'selected' : '' ?>>Femenino (F)</option>
+                <option value="M" <?= (($_POST['genero'] ?? '') === 'M') ? 'selected' : '' ?>>Masculino (M)</option>
+                </select>
+            </div>
+        </div>
 
             <div class="form-group">
                 <label for="curp">CURP (18 caracteres)</label>
@@ -152,8 +157,8 @@ require_once __DIR__ . '/modulos/registrar_paciente.php';
                            value="<?= htmlspecialchars(aUtf8($pac_usuario_val)) ?>" placeholder="Ej. alex_m" required>
                 </div>
                 <div class="form-group">
-                    <label for="contraseña">Contraseña *</label>
-                    <input type="password" name="contraseña" id="contraseña"
+                    <label for="password">Contraseña *</label>
+                    <input type="password" name="password" id="password"
                            placeholder="Mínimo 6 caracteres" required>
                 </div>
             </div>
@@ -172,7 +177,13 @@ require_once __DIR__ . '/modulos/registrar_paciente.php';
 function calcularEdadCliente() {
     const fnac = document.getElementById('fecha_nacimiento').value;
     const inputEdad = document.getElementById('edad');
-    if (!fnac || !inputEdad) return;
+    const textoEdad = document.getElementById('edadTexto');
+
+    if (!fnac) {
+        if (inputEdad) inputEdad.value = '';
+        if (textoEdad) textoEdad.textContent = '—';
+        return;
+    }
 
     const hoy = new Date();
     const nac = new Date(fnac + 'T00:00:00');
@@ -181,8 +192,10 @@ function calcularEdadCliente() {
     if (mes < 0 || (mes === 0 && hoy.getDate() < nac.getDate())) {
         edad--;
     }
+
     if (edad >= 0) {
-        inputEdad.value = edad;
+        if (inputEdad) inputEdad.value = edad;
+        if (textoEdad) textoEdad.textContent = edad + (edad === 1 ? ' año' : ' años');
     }
 }
 </script>
