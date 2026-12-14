@@ -104,7 +104,7 @@ $rol = strtolower(trim((string)($_SESSION['rol'] ?? '')));
             <p>Ingreso para personal del hospital (Doctor o Recepcionista) con su cuenta asignada.</p>
         </div>
         <div class="portal-actions">
-            <a href="medico_auth.php" class="btn-portal btn-empleado">Entrar como Empleado</a>
+            <a href="login_empleado.php" class="btn-portal btn-empleado">Entrar como Empleado</a>
         </div>
     </section>
 </main>
