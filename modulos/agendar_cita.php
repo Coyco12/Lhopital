@@ -1,4 +1,6 @@
 <?php
+// No es una página de acceso directo. Se usa desde los portales.
+if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(403); exit; }
 // modulos/agendar_cita.php
 // Procesa el agendamiento de citas médicas con validaciones de tiempo, jornada y empalmes
 

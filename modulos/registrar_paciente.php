@@ -1,4 +1,6 @@
 <?php
+// No es una página de acceso directo. Se usa desde los portales.
+if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(403); exit; }
 // modulos/registrar_paciente.php
 // Procesa el alta de un nuevo paciente y su cuenta en USUARIO
 $erroresPac = $erroresPac ?? [];

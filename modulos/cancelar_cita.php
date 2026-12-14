@@ -1,4 +1,6 @@
 <?php
+// No es una página de acceso directo. Se usa desde los portales.
+if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) { http_response_code(403); exit; }
 // modulos/cancelar_cita.php
 // Procesa la cancelación de citas y registra el reembolso en CITA_CANCELADA
 
@@ -24,7 +26,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["cancelar_cita"])) {
             : "CAST(0 AS DECIMAL(5,2))";
 
         $exprMontoDevSql = $tieneFnMonto
-            ? "CAST(dbo.fn_CalcularMontoDevolucion($exprBaseCancel, $exprFechaHoraCita, GETDATE()) AS DECIMAL(12,2))"
+            ? (($parametrosMonto ?? 3) === 2
+                ? "CAST(dbo.fn_CalcularMontoDevolucion($exprBaseCancel, dbo.fn_CalcularPorcentajeReembolso($exprFechaHoraCita, GETDATE())) AS DECIMAL(12,2))"
+                : "CAST(dbo.fn_CalcularMontoDevolucion($exprBaseCancel, $exprFechaHoraCita, GETDATE()) AS DECIMAL(12,2))")
             : "CAST(0 AS DECIMAL(12,2))";
 
         $stmtBuscaCita = $conn->prepare("
