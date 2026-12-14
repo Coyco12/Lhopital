@@ -123,23 +123,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['login_paciente'])) {
                 <?= htmlspecialchars(aUtf8($errorLogin)) ?>
             </div>
         <?php endif; ?>
-
         <form method="POST" action="login_paciente.php">
             <div class="form-group">
                 <label for="identificador">Usuario o Correo Electrónico *</label>
                 <input type="text" name="identificador" id="identificador"
                        value="<?= htmlspecialchars(aUtf8($identificadorVal)) ?>"
-                       placeholder="Usuario" required>
+                       placeholder="Ej. alex_m o paciente@correo.com" required>
             </div>
 
             <div class="form-group">
-                <label for="password">Contraseña *</label>
-                <input type="password" name="password" id="password"
+                <label for="contrasena">Contraseña *</label>
+                <input type="password" name="contrasena" id="contrasena"
                        placeholder="Ingrese su contraseña" required>
             </div>
 
-            <button type="submit" name="login_paciente">Ingresar</button>
+            <button type="submit" name="login_paciente">Entrar como Paciente</button>
         </form>
+
+        <!-- Texto con enlace hacia registro_paciente.php -->
+        <p style="margin-top: 1rem; text-align: center; font-size: 0.9rem;">
+            ¿Aún no tienes cuenta? <a href="formulario_registro_pacientes.php" style="font-weight: 600;">Crea tu cuenta de paciente aquí</a>
+        </p>
     </div>
 </div>
 

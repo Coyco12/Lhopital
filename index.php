@@ -107,7 +107,7 @@ if ($rol === 'recepcionista') {
         </div>
         <div class="portal-actions">
             <a href="login_paciente.php" class="btn-portal btn-paciente">Entrar como Paciente</a>
-            <a href="registro_paciente.php" class="btn-portal btn-registro">Registrar nuevo paciente</a>
+            <a href="formulario_registro_pacientes.php" class="btn-portal btn-registro">Registrar nuevo paciente</a>
         </div>
     </section>
 
@@ -117,7 +117,7 @@ if ($rol === 'recepcionista') {
             <p>Ingreso para personal del hospital (Doctor o Recepcionista) con su cuenta asignada.</p>
         </div>
         <div class="portal-actions">
-            <a href="login_empleado.php" class="btn-portal btn-empleado">Entrar como Empleado</a>
+            <a href="medico_auth.php" class="btn-portal btn-empleado">Entrar como Empleado</a>
         </div>
     </section>
 </main>
