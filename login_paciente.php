@@ -8,9 +8,9 @@ require_once __DIR__ . '/conexion.php';
 require_once __DIR__ . '/helpers.php';
 date_default_timezone_set('America/Mexico_City');
 
-// Si ya hay un paciente autenticado, pasar directo a index.php
+// Si ya hay un paciente autenticado, pasar directo a portal_paciente.php
 if (!empty($_SESSION['id_paciente']) && ($_SESSION['rol'] ?? '') === 'paciente') {
-    header('Location: index.php');
+    header('Location: portal_paciente.php');
     exit;
 }
 
@@ -90,7 +90,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['login_paciente'])) {
                     $_SESSION['nombre_paciente'] = aUtf8($pacienteRow['nombre_paciente'] ?? $identificadorVal);
                     $_SESSION['usuario_login']   = aUtf8($identificadorVal);
 
-                    header('Location: index.php');
+                    header('Location: portal_paciente.php');
                     exit;
                 }
             } else {
