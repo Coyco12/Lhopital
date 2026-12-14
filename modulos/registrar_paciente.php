@@ -1,7 +1,6 @@
 <?php
 // modulos/registrar_paciente.php
 // Procesa el alta de un nuevo paciente y su cuenta en USUARIO
-
 $erroresPac = $erroresPac ?? [];
 $exitoPac   = $exitoPac ?? "";
 
