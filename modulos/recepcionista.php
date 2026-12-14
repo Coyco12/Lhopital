@@ -1,7 +1,9 @@
 <?php
 // index.php (etapa 1: integración de módulos sin login todavía)
-require_once 'conexion.php';
-require_once 'helpers.php';
+// Este archivo se carga exclusivamente desde el portal protegido.
+if (!defined('RECEPCION_PORTAL_AUTORIZADO')) { http_response_code(403); exit('Acceda desde el portal de empleados.'); }
+require_once __DIR__ . '/../conexion.php';
+require_once __DIR__ . '/../helpers.php';
 date_default_timezone_set('America/Mexico_City');
 
 // 1. Inspección de esquema y funciones de reembolso
@@ -22,7 +24,9 @@ $colsHorario       = array_column($esqHorario, 'COLUMN_NAME');
 $colsCitaCancelada = array_column($esqCitaCancelada, 'COLUMN_NAME');
 
 $tieneFnPorcentaje = existeFuncionEscalar($conn, 'dbo.fn_CalcularPorcentajeReembolso');
-$tieneFnMonto      = existeFuncionEscalar($conn, 'dbo.fn_CalcularMontoDevolucion');
+// El script de la segunda entrega tiene dos parámetros; otra versión puede tener tres.
+$parametrosMonto = (int)$conn->query("SELECT COUNT(*) FROM sys.parameters WHERE object_id=OBJECT_ID('dbo.fn_CalcularMontoDevolucion') AND parameter_id>0")->fetchColumn();
+$tieneFnMonto = in_array($parametrosMonto, [2,3], true) && ($parametrosMonto!==2 || $tieneFnPorcentaje);
 
 // 2. Detección de columnas clave
 $colUsrId     = buscarColumna($colsUsuario, ['id_usuario', 'id']) ?? 'id_usuario';
@@ -46,14 +50,14 @@ $colPacCorreo = buscarColumna($colsPaciente, ['correo', 'correo_electronico', 'e
 $colPacFnac   = buscarColumna($colsPaciente, ['nacimiento', 'fecha']);
 $colPacEdad   = buscarColumna($colsPaciente, ['edad']);
 
-$colEstatusEmp = buscarColumna($colsEmpleado, ['estatus', 'estado', 'activo']);
+$colEstatusEmp = buscarColumna($colsEmpleado, ['status', 'estatus', 'estado', 'activo']);
 $colCostoEsp   = buscarColumna($colsEspecialidad, ['costo', 'precio', 'tarifa', 'monto']);
 
 $colFolioCita   = buscarColumna($colsCita, ['folio', 'id_cita']) ?? ($colsCita[0] ?? 'folio_cita');
 $colPacCita     = buscarColumna($colsCita, ['id_paciente', 'paciente']) ?? 'id_paciente';
 $colDocCita     = buscarColumna($colsCita, ['cedula', 'doctor', 'medico']) ?? 'cedula_profesional';
-$colFechaAgend  = buscarColumna($colsCita, ['agendada', 'registro', 'creacion']);
-$colFechaCita   = buscarColumna($colsCita, ['realizacion', 'fecha_cita', 'fecha'], 'agendada') ?? 'fecha_cita';
+$colFechaAgend  = (in_array('fecha_cita_registro', $colsCita, true) ? 'fecha_cita_registro' : buscarColumna($colsCita, ['registro', 'creacion']));
+$colFechaCita   = (in_array('fecha_cita_agendada', $colsCita, true) ? 'fecha_cita_agendada' : buscarColumna($colsCita, ['realizacion', 'fecha_cita', 'fecha'], 'registro')) ?? 'fecha_cita';
 $colHoraCita    = buscarColumna($colsCita, ['hora']) ?? 'hora_cita';
 $colEstatusCita = buscarColumna($colsCita, ['estatus', 'estado']);
 
@@ -71,9 +75,9 @@ $colCancFecha  = buscarColumna($colsCitaCancelada, ['fecha', 'cancelacion']);
 $colCancMotivo = buscarColumna($colsCitaCancelada, ['motivo', 'observacion']);
 
 // 3. Ejecutar módulos según la acción enviada
-require_once __DIR__ . '/modulos/registrar_paciente.php';
-require_once __DIR__ . '/modulos/agendar_cita.php';
-require_once __DIR__ . '/modulos/cancelar_cita.php';
+require_once __DIR__ . '/registrar_paciente.php';
+require_once __DIR__ . '/agendar_cita.php';
+require_once __DIR__ . '/cancelar_cita.php';
 
 // 4. Consultas para selectores, disponibilidad y tabla de citas
 $exprNombrePac = construirExpresionNombre($colsPaciente, 'p', $colPacId);
@@ -185,7 +189,9 @@ $selectPctTabla   = $tieneFnPorcentaje
     : "CAST(0 AS FLOAT) AS pct_reembolso";
 
 $selectMontoTabla = $tieneFnMonto
-    ? "CAST(dbo.fn_CalcularMontoDevolucion($exprBaseTabla, $exprFechaHoraTbl, GETDATE()) AS FLOAT) AS monto_reembolso"
+    ? ($parametrosMonto === 2
+        ? "CAST(dbo.fn_CalcularMontoDevolucion($exprBaseTabla, dbo.fn_CalcularPorcentajeReembolso($exprFechaHoraTbl, GETDATE())) AS FLOAT) AS monto_reembolso"
+        : "CAST(dbo.fn_CalcularMontoDevolucion($exprBaseTabla, $exprFechaHoraTbl, GETDATE()) AS FLOAT) AS monto_reembolso")
     : "CAST(0 AS FLOAT) AS monto_reembolso";
 
 $citas = $conn->query("
@@ -239,6 +245,8 @@ $cedulaPreviaUtf8   = aUtf8($cedula_sel);
 <header>
     <h1>Sistema de Gestión Clínica</h1>
     <p>Registro de Pacientes, Agendado y Cancelación de Citas</p>
+    <p><?= empleadoH($identidadRecepcion['nombre']) ?> · Recepción</p>
+    <a href="logout.php" style="color:white">Cerrar sesión</a>
 </header>
 
 <div class="container">
@@ -265,7 +273,8 @@ $cedulaPreviaUtf8   = aUtf8($cedula_sel);
                 </div>
             <?php endif; ?>
 
-            <form method="POST" action="index.php">
+            <form method="POST" action="portal_recepcionista.php">
+                <input type="hidden" name="csrf_recepcion" value="<?= empleadoH($_SESSION['empleado_csrf']) ?>">
                 <div class="form-group">
                     <label for="nombre_paciente">Nombre(s) *</label>
                     <input type="text" name="nombre_paciente" id="nombre_paciente"
@@ -336,7 +345,7 @@ $cedulaPreviaUtf8   = aUtf8($cedula_sel);
                     </div>
                     <div class="form-group">
                         <label for="contraseña">Contraseña *</label>
-                        <input type="password" name="contraseña" id="contraseña"
+                        <input type="password" name="password" id="contraseña"
                                placeholder="Mínimo 6 caracteres" required>
                     </div>
                 </div>
@@ -366,7 +375,8 @@ $cedulaPreviaUtf8   = aUtf8($cedula_sel);
                 </div>
             <?php endif; ?>
 
-            <form method="POST" action="index.php" id="formCita">
+            <form method="POST" action="portal_recepcionista.php" id="formCita">
+                <input type="hidden" name="csrf_recepcion" value="<?= empleadoH($_SESSION['empleado_csrf']) ?>">
                 <div class="form-group">
                     <label for="id_paciente">Paciente *</label>
                     <select name="id_paciente" id="id_paciente" required>
@@ -486,8 +496,9 @@ $cedulaPreviaUtf8   = aUtf8($cedula_sel);
                                     <td><span class="badge <?= $claseBadge ?>"><?= htmlspecialchars(aUtf8($cita['estatus_cita'])) ?></span></td>
                                     <td>
                                         <?php if ($puedeCancelar): ?>
-                                            <form method="POST" action="index.php"
+                                            <form method="POST" action="portal_recepcionista.php"
                                                   onsubmit="return confirm('¿Cancelar cita #<?= htmlspecialchars($cita['folio_cita']) ?>? Reembolso: <?= number_format((float)$cita['pct_reembolso'], 0) ?>% ($<?= number_format((float)$cita['monto_reembolso'], 2) ?>).');">
+                                                <input type="hidden" name="csrf_recepcion" value="<?= empleadoH($_SESSION['empleado_csrf']) ?>">
                                                 <input type="hidden" name="folio_cita" value="<?= htmlspecialchars($cita['folio_cita']) ?>">
                                                 <button type="submit" name="cancelar_cita"
                                                         style="background-color: #ef4444; padding: 0.35rem 0.65rem; font-size: 0.85rem;">

@@ -12,7 +12,7 @@ $rol = strtolower(trim((string)($_SESSION['rol'] ?? '')));
 $idPaciente = $_SESSION['id_paciente'] ?? null;
 
 // Si no está autenticado como paciente, redirigir al login o inicio
-if (empty($idPaciente) && $rol !== 'paciente') {
+if (empty($idPaciente) || $rol !== 'paciente') {
     if (file_exists(__DIR__ . '/login_paciente.php')) {
         header('Location: login_paciente.php');
         exit;
