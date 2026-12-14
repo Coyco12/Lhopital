@@ -129,7 +129,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['login_paciente'])) {
                 <label for="identificador">Usuario o Correo Electrónico *</label>
                 <input type="text" name="identificador" id="identificador"
                        value="<?= htmlspecialchars(aUtf8($identificadorVal)) ?>"
-                       placeholder="Ej. alex_m o paciente@correo.com" required>
+                       placeholder="Usuario" required>
             </div>
 
             <div class="form-group">
@@ -144,6 +144,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['login_paciente'])) {
         <!-- Texto con enlace hacia registro_paciente.php -->
         <p style="margin-top: 1rem; text-align: center; font-size: 0.9rem;">
             ¿Aún no tienes cuenta? <a href="formulario_registro_pacientes.php" style="font-weight: 600;">Crea tu cuenta de paciente aquí</a>
+        </p>
+
+           <p style="text-align: center; margin-top: 0.75rem;">
+           <a href="index.php">← Volver al inicio</a>
         </p>
     </div>
 </div>

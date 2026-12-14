@@ -179,7 +179,7 @@ try {
     <header class="portal-topbar">
         <div>
             <h1>Portal del Paciente</h1>
-            <p>Bienvenido/a, <?= htmlspecialchars((string)$nombrePaciente, ENT_QUOTES, 'UTF-8') ?> (ID: <?= (int)$idPacienteInt ?>)</p>
+            <p>Bienvenido/a, <?= htmlspecialchars((string)$nombrePaciente, ENT_QUOTES, 'UTF-8') ?></p>
         </div>
         <div>
             <a href="index.php" class="btn-logout" style="margin-right: 0.5rem;">Inicio</a>

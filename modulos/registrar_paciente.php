@@ -15,6 +15,14 @@ $pac_nombre_val    = $_POST['nombre_paciente'] ?? '';
 $pac_ap_pat_val    = $_POST['apellido_paterno'] ?? '';
 $pac_ap_mat_val    = $_POST['apellido_materno'] ?? '';
 
+function capitalizarNombre(string $texto): string {
+    $texto = trim(preg_replace('/\s+/', ' ', $texto));
+    if ($texto === '') {
+        return '';
+    }
+    return mb_convert_case(mb_strtolower($texto, 'UTF-8'), MB_CASE_TITLE, 'UTF-8');
+}
+
 if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["registrar_paciente"])) {
     $nombre_usuario   = trim($_POST['nombre_usuario'] ?? '');
     $password      = $_POST['password'] ?? '';
@@ -24,9 +32,9 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["registrar_paciente"])
     $genero           = strtoupper(trim($_POST['genero'] ?? ''));
     $fecha_nacimiento = trim($_POST['fecha_nacimiento'] ?? '');
     $edad_input       = trim($_POST['edad'] ?? '');
-    $nombre_paciente  = trim($_POST['nombre_paciente'] ?? '');
-    $apellido_paterno = trim($_POST['apellido_paterno'] ?? '');
-    $apellido_materno = trim($_POST['apellido_materno'] ?? '');
+    $nombre_paciente  = capitalizarNombre($_POST['nombre_paciente'] ?? '');
+    $apellido_paterno = capitalizarNombre($_POST['apellido_paterno'] ?? '');
+    $apellido_materno = capitalizarNombre($_POST['apellido_materno'] ?? '');
 
     // 1. Calcular y validar edad
     $fecha_nacimiento = trim($_POST['fecha_nacimiento'] ?? '');
