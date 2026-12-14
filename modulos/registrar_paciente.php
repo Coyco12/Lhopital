@@ -290,7 +290,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["registrar_paciente"])
 
             $conn->commit();
 
-            $exitoPac = "Paciente '$nombre_paciente $apellido_paterno' (Edad: $edadCalculada años) registrado correctamente (ID Paciente: #$idPacienteNuevo).";
+            $exitoPac = "Paciente '$nombre_paciente $apellido_paterno' registrado correctamente (Usuario: #$nombre_usuario).";
             $id_paciente_sel = $idPacienteNuevo;
 
             $pac_usuario_val = $pac_curp_val = $pac_correo_val = $pac_telefono_val = '';
