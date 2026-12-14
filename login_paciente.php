@@ -133,8 +133,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['login_paciente'])) {
             </div>
 
             <div class="form-group">
-                <label for="contrasena">Contraseña *</label>
-                <input type="password" name="contrasena" id="contrasena"
+                <label for="password">Contraseña *</label>
+                <input type="password" name="password" id="password"
                        placeholder="Ingrese su contraseña" required>
             </div>
 
