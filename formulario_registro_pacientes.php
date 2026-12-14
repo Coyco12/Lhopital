@@ -25,7 +25,7 @@ $colsPaciente = array_column($esqPaciente, 'COLUMN_NAME');
 
 $colUsrId     = buscarColumna($colsUsuario, ['id_usuario', 'id']) ?? 'id_usuario';
 $colUsrNick   = buscarColumna($colsUsuario, ['nombre_usuario', 'usuario', 'username']);
-$colUsrPass   = buscarColumna($colsUsuario, ['hash', 'contraseña', 'contrasena', 'password', 'clave']);
+$colUsrPass   = buscarColumna($colsUsuario, ['hash', 'password', 'clave']);
 $colUsrCurp   = buscarColumna($colsUsuario, ['curp']);
 $colUsrCorreo = buscarColumna($colsUsuario, ['correo', 'email']);
 $colUsrTel    = buscarColumna($colsUsuario, ['telefono', 'tel', 'celular']);
@@ -152,8 +152,8 @@ require_once __DIR__ . '/modulos/registrar_paciente.php';
                            value="<?= htmlspecialchars(aUtf8($pac_usuario_val)) ?>" placeholder="Ej. alex_m" required>
                 </div>
                 <div class="form-group">
-                    <label for="contraseña">Contraseña *</label>
-                    <input type="password" name="contraseña" id="contraseña"
+                    <label for="password">Contraseña *</label>
+                    <input type="password" name="password" id="password"
                            placeholder="Mínimo 6 caracteres" required>
                 </div>
             </div>
