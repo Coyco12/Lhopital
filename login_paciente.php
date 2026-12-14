@@ -35,7 +35,7 @@ $identificadorVal = trim($_POST['identificador'] ?? '');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['login_paciente'])) {
     $claveIngresada = $_POST['password'] ?? '';
-    var_dump($identificadorVal, $claveIngresada); // Debugging line to check values
+    
     if ($identificadorVal === '' || $claveIngresada === '') {
         $errorLogin = 'Ingrese su usuario o correo electrónico y su contraseña.';
     } elseif (!$colUsrPass) {
