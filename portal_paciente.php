@@ -299,8 +299,8 @@ try {
         if ($fechaCita === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fechaCita)) {
             $erroresCita[] = "Seleccione una fecha válida.";
         }
-        if ($horaCita === '' || !preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $horaCita)) {
-            $erroresCita[] = "Seleccione una hora válida.";
+        if ($horaCita === '' || !preg_match('/^(?:[01]\d|2[0-3]):00(?::00)?$/', $horaCita)) {
+            $erroresCita[] = "Solo se permiten citas en horas exactas (minutos en :00, por ejemplo 09:00).";
         }
         if ($cedulaProf === '') {
             $erroresCita[] = "Seleccione un médico disponible.";
@@ -489,6 +489,15 @@ try {
                         $montoPagar = (float)($citaPago['monto_consulta'] ?? 0.0);
 
                         $conn->beginTransaction();
+
+                        if ($colEstatusCita) {
+                            $conn->prepare("
+                                UPDATE CITA
+                                SET [$colEstatusCita] = 'Pagada pendiente por atender'
+                                WHERE CAST([$colFolioCita] AS VARCHAR(50)) = :folio
+                                  AND [$colPacCita] = :id_pac
+                            ")->execute([':folio' => $folioPago, ':id_pac' => $idPacienteInt]);
+                        }
 
                         if (!empty($colsPagoCita) && $colPagoFolio) {
                             $stmtExP = $conn->prepare("SELECT COUNT(*) FROM PAGO_CITA WHERE CAST([$colPagoFolio] AS VARCHAR(50)) = :folio");
@@ -908,6 +917,7 @@ $horariosStructUtf8 = function_exists('aUtf8') ? aUtf8($horariosStruct) : $horar
 $horariosTextoUtf8  = function_exists('aUtf8') ? aUtf8($horariosTexto) : $horariosTexto;
 $citasOcupadasUtf8  = function_exists('aUtf8') ? aUtf8($citasOcupadas) : $citasOcupadas;
 $nombreSaludo       = function_exists('aUtf8') ? aUtf8((string)$nombrePaciente) : (string)$nombrePaciente;
+$horaSelPac         = substr((string)($_POST['hora_cita'] ?? ''), 0, 5);
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -1093,9 +1103,17 @@ $nombreSaludo       = function_exists('aUtf8') ? aUtf8((string)$nombrePaciente) 
                     </div>
 
                     <div class="campo-grupo">
-                        <label for="hora_cita">Hora *</label>
-                        <input type="time" name="hora_cita" id="hora_cita"
-                               value="<?= htmlspecialchars($_POST['hora_cita'] ?? '', ENT_QUOTES, 'UTF-8') ?>" required>
+                        <label for="hora_cita">Hora (horas exactas) *</label>
+                        <select name="hora_cita" id="hora_cita" required>
+                            <option value="">-- Seleccione hora --</option>
+                            <?php for ($h = 7; $h <= 20; $h++): ?>
+                                <?php $hhmm = sprintf('%02d:00', $h); ?>
+                                <option value="<?= htmlspecialchars($hhmm, ENT_QUOTES, 'UTF-8') ?>"
+                                        <?= ($horaSelPac === $hhmm) ? 'selected' : '' ?>>
+                                    <?= htmlspecialchars($hhmm, ENT_QUOTES, 'UTF-8') ?>
+                                </option>
+                            <?php endfor; ?>
+                        </select>
                     </div>
 
                     <div class="campo-grupo">
@@ -1309,6 +1327,12 @@ $nombreSaludo       = function_exists('aUtf8') ? aUtf8((string)$nombrePaciente) 
         if (!fecha || !hora) {
             sel.innerHTML = '<option value="">-- Seleccione fecha y hora --</option>';
             txt.innerHTML = 'Seleccione <strong>fecha</strong> y <strong>hora</strong> para mostrar médicos disponibles.';
+            return;
+        }
+
+        if (!/^(?:[01]\d|2[0-3]):00$/.test(hora.substring(0, 5))) {
+            sel.innerHTML = '<option value="">-- Seleccione una hora exacta (:00) --</option>';
+            txt.innerHTML = '<span style="color:#b91c1c;">Solo se permiten citas en <strong>horas exactas</strong> (:00).</span>';
             return;
         }
 
