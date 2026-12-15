@@ -24,8 +24,8 @@ if ($_SERVER["REQUEST_METHOD"] === "POST" && isset($_POST["agendar_cita"])) {
     if ($fecha_realizacion === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha_realizacion)) {
         $erroresCita[] = "Debe ingresar una fecha válida (AAAA-MM-DD).";
     }
-    if ($hora_cita === '' || !preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $hora_cita)) {
-        $erroresCita[] = "Debe ingresar una hora válida (HH:MM).";
+    if ($hora_cita === '' || !preg_match('/^(?:[01]\d|2[0-3]):00(?::00)?$/', $hora_cita)) {
+        $erroresCita[] = "Solo se permiten citas en horas exactas (minutos en :00, por ejemplo 09:00).";
     }
     if ($cedula_profesional === '') {
         $erroresCita[] = "Debe seleccionar un médico disponible para la fecha y hora elegidas.";

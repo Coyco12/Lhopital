@@ -63,6 +63,7 @@ header p {
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
     border: 1px solid var(--border);
     margin-bottom: 1.5rem;
+    align-self: start;
 }
 
 .card h2 {

@@ -1,5 +1,5 @@
 <?php
-// portal_paciente.php - Panel del paciente: crear citas, ver citas, cancelar citas y cerrar sesión
+// portal_paciente.php - Panel del paciente: crear citas, pagar citas, ver citas, cancelar citas y cerrar sesión
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -27,6 +27,8 @@ $nombrePaciente = $_SESSION['nombre_paciente'] ?? ($_SESSION['usuario'] ?? 'Paci
 
 $erroresCita = [];
 $exitoCita   = '';
+$erroresPago = [];
+$exitoPago   = '';
 $erroresCanc = [];
 $exitoCanc   = '';
 $errorCarga  = '';
@@ -37,6 +39,150 @@ $horariosStruct = [];
 $horariosTexto  = [];
 $citasOcupadas  = [];
 
+if (!function_exists('sincronizarEstatusCitasPortal')) {
+    function sincronizarEstatusCitasPortal(
+        PDO $conn,
+        ?string $colEstatusCita,
+        string $colFolioCita,
+        string $colFechaCita,
+        string $colHoraCita,
+        ?string $colFechaReg,
+        array $esqCitaCancelada,
+        ?string $colCancId,
+        ?string $colCancFolio,
+        ?string $colCancMontoB,
+        ?string $colCancPorc,
+        ?string $colCancMontoD,
+        ?string $colCancFecha,
+        ?string $colCancMotivo
+    ): void {
+        if (!$colEstatusCita) {
+            return;
+        }
+
+        $exprFhCita = function_exists('construirExpresionFechaHoraCita')
+            ? construirExpresionFechaHoraCita('c', $colFechaCita, $colHoraCita)
+            : "DATEADD(SECOND, DATEDIFF(SECOND, 0, CAST(c.[$colHoraCita] AS TIME)), CAST(CAST(c.[$colFechaCita] AS DATE) AS DATETIME))";
+
+        // 1) Citas vencidas (+30 min de tolerancia) sin cancelar ni atender -> 'No acudió'
+        $conn->exec("
+            UPDATE c
+            SET c.[$colEstatusCita] = 'No acudió'
+            FROM CITA c
+            WHERE LOWER(LTRIM(RTRIM(CAST(c.[$colEstatusCita] AS VARCHAR(50))))) NOT LIKE 'cancelad%'
+              AND LOWER(LTRIM(RTRIM(CAST(c.[$colEstatusCita] AS VARCHAR(50))))) NOT IN ('atendida', 'no acudió', 'no acudio')
+              AND DATEADD(MINUTE, 30, $exprFhCita) < GETDATE()
+        ");
+
+        // 2) Pendientes de pago con 8 horas o más desde su creación -> 'Cancelada falta de pago'
+        if ($colFechaReg) {
+            $stmtVencPago = $conn->query("
+                SELECT c.[$colFolioCita] AS folio_cita
+                FROM CITA c
+                WHERE LOWER(LTRIM(RTRIM(CAST(c.[$colEstatusCita] AS VARCHAR(50))))) IN ('agendada pendiente de pago', 'pendiente de pago', 'pendiente')
+                  AND c.[$colFechaReg] IS NOT NULL
+                  AND DATEADD(HOUR, 8, CAST(c.[$colFechaReg] AS DATETIME)) <= GETDATE()
+            ");
+            $foliosFaltaPago = $stmtVencPago ? $stmtVencPago->fetchAll(PDO::FETCH_COLUMN) : [];
+
+            foreach ($foliosFaltaPago as $folFP) {
+                $folInt = (int)$folFP;
+                $conn->beginTransaction();
+                try {
+                    $conn->prepare("
+                        UPDATE CITA
+                        SET [$colEstatusCita] = 'Cancelada falta de pago'
+                        WHERE [$colFolioCita] = :folio
+                          AND LOWER(LTRIM(RTRIM(CAST([$colEstatusCita] AS VARCHAR(50))))) IN ('agendada pendiente de pago', 'pendiente de pago', 'pendiente')
+                    ")->execute([':folio' => $folInt]);
+
+                    if (!empty($esqCitaCancelada) && $colCancFolio) {
+                        $stmtYaCC = $conn->prepare("SELECT COUNT(*) FROM CITA_CANCELADA WHERE [$colCancFolio] = :folio");
+                        $stmtYaCC->execute([':folio' => $folInt]);
+                        if ((int)$stmtYaCC->fetchColumn() === 0) {
+                            $colsCalc = function_exists('obtenerColumnasCalculadas')
+                                ? array_flip(obtenerColumnasCalculadas($conn, 'CITA_CANCELADA'))
+                                : [];
+                            $ccCols = [];
+                            $ccVals = [];
+                            $ccParams = [];
+                            $k = 0;
+
+                            foreach ($esqCitaCancelada as $meta) {
+                                $cName = $meta['COLUMN_NAME'];
+                                $cLow  = strtolower($cName);
+                                $dType = strtolower($meta['DATA_TYPE']);
+                                $isNull = ($meta['IS_NULLABLE'] === 'YES');
+                                $hasDef = ($meta['COLUMN_DEFAULT'] !== null);
+                                $isIdent = ((int)$meta['IS_IDENTITY'] === 1);
+
+                                if ($isIdent || isset($colsCalc[$cLow])) {
+                                    continue;
+                                }
+
+                                $val = null;
+                                $incluir = false;
+
+                                if ($colCancId && $cName === $colCancId && function_exists('obtenerSiguienteId')) {
+                                    $val = obtenerSiguienteId($conn, 'CITA_CANCELADA', $colCancId);
+                                    $incluir = true;
+                                } elseif ($cName === $colCancFolio) {
+                                    $val = $folInt;
+                                    $incluir = true;
+                                } elseif ($colCancMontoB && $cName === $colCancMontoB) {
+                                    $val = 0.00;
+                                    $incluir = true;
+                                } elseif ($colCancPorc && $cName === $colCancPorc) {
+                                    $val = 0.00;
+                                    $incluir = true;
+                                } elseif ($colCancMontoD && $cName === $colCancMontoD && !$hasDef) {
+                                    $val = 0.00;
+                                    $incluir = true;
+                                } elseif ($colCancFecha && $cName === $colCancFecha) {
+                                    $val = date('Y-m-d H:i:s');
+                                    $incluir = true;
+                                } elseif ($colCancMotivo && $cName === $colCancMotivo) {
+                                    $val = 'Cancelada automáticamente por falta de pago tras 8 horas.';
+                                    $incluir = true;
+                                } elseif (!$isNull && !$hasDef) {
+                                    if (in_array($dType, ['int', 'bigint', 'smallint', 'tinyint', 'decimal', 'numeric', 'float', 'real'])) {
+                                        $val = 0;
+                                    } elseif ($dType === 'bit') {
+                                        $val = 1;
+                                    } elseif (strpos($dType, 'date') !== false || strpos($dType, 'time') !== false) {
+                                        $val = date('Y-m-d H:i:s');
+                                    } else {
+                                        $val = 'N/A';
+                                    }
+                                    $incluir = true;
+                                }
+
+                                if ($incluir) {
+                                    $pKey = ":cc_fp_" . ($k++);
+                                    $ccCols[] = "[$cName]";
+                                    $ccVals[] = $pKey;
+                                    $ccParams[$pKey] = $val;
+                                }
+                            }
+
+                            if (!empty($ccCols)) {
+                                $conn->prepare("INSERT INTO CITA_CANCELADA (" . implode(', ', $ccCols) . ") VALUES (" . implode(', ', $ccVals) . ")")
+                                     ->execute($ccParams);
+                            }
+                        }
+                    }
+
+                    $conn->commit();
+                } catch (Throwable $e) {
+                    if ($conn->inTransaction()) {
+                        $conn->rollBack();
+                    }
+                }
+            }
+        }
+    }
+}
+
 try {
     $esqCita          = obtenerEsquemaTabla($conn, 'CITA') ?? [];
     $esqPaciente      = obtenerEsquemaTabla($conn, 'PACIENTE') ?? [];
@@ -44,6 +190,7 @@ try {
     $esqEmpleado      = obtenerEsquemaTabla($conn, 'EMPLEADO') ?? [];
     $esqEspecialidad  = obtenerEsquemaTabla($conn, 'ESPECIALIDAD') ?? [];
     $esqHorario       = obtenerEsquemaTabla($conn, 'HORARIO') ?? [];
+    $esqPagoCita      = obtenerEsquemaTabla($conn, 'PAGO_CITA') ?? [];
     $esqCitaCancelada = obtenerEsquemaTabla($conn, 'CITA_CANCELADA') ?? [];
 
     $colsCita         = array_column($esqCita, 'COLUMN_NAME');
@@ -52,6 +199,7 @@ try {
     $colsEmpleado     = array_column($esqEmpleado, 'COLUMN_NAME');
     $colsEspecialidad = array_column($esqEspecialidad, 'COLUMN_NAME');
     $colsHorario      = array_column($esqHorario, 'COLUMN_NAME');
+    $colsPagoCita     = array_column($esqPagoCita, 'COLUMN_NAME');
     $colsCanc         = array_column($esqCitaCancelada, 'COLUMN_NAME');
 
     $findCol = function (array $cols, array $candidates, ?string $exclude = null): ?string {
@@ -73,9 +221,7 @@ try {
     $colFolioCita    = $findCol($colsCita, ['folio_cita', 'folio', 'id_cita', 'id']) ?? 'folio_cita';
     $colPacCita      = $findCol($colsCita, ['id_paciente', 'paciente_id', 'paciente']) ?? 'id_paciente';
     $colDocCita      = $findCol($colsCita, ['cedula_profesional', 'cedula', 'id_medico', 'id_doctor', 'doctor', 'medico']) ?? 'cedula_profesional';
-    // Columna de fecha cuando se registra la cita (GETDATE())
     $colFechaReg     = $findCol($colsCita, ['fecha_cita_registro', 'fecha_registro', 'registro', 'creacion']);
-    // Columna de fecha en la que se realizará/agendó la cita (input date)
     $colFechaCita    = $findCol($colsCita, ['fecha_cita_agendada', 'fecha_realizacion', 'fecha_cita', 'agendada', 'fecha'], 'registro') ?? 'fecha_cita_agendada';
     $colHoraCita     = $findCol($colsCita, ['hora_cita', 'hora']) ?? 'hora_cita';
     $colEstatusCita  = $findCol($colsCita, ['estatus_cita', 'estatus', 'estado', 'situacion']);
@@ -100,6 +246,14 @@ try {
     $colHorEntrada   = $findCol($colsHorario, ['hora_entrada', 'entrada']);
     $colHorSalida    = $findCol($colsHorario, ['hora_salida', 'salida']);
 
+    $colPagoId       = $findCol($colsPagoCita, ['id_pago_cita', 'id_pago', 'folio_pago', 'id']);
+    $colPagoFolio    = $findCol($colsPagoCita, ['folio_cita', 'folio', 'id_cita']);
+    $colPagoPacFk    = $findCol($colsPagoCita, ['id_paciente', 'paciente_id', 'paciente']);
+    $colPagoMonto    = $findCol($colsPagoCita, ['monto', 'monto_pagado', 'total', 'importe']);
+    $colPagoEstatus  = $findCol($colsPagoCita, ['estatus_pago', 'estatus', 'estado']);
+    $colPagoFecha    = $findCol($colsPagoCita, ['fecha_pago', 'fecha', 'registro']);
+    $colPagoMetodo   = $findCol($colsPagoCita, ['metodo_de_pago', 'metodo_pago', 'metodo']);
+
     $colCancId       = $findCol($colsCanc, ['id_cita_cancelada', 'id_cancelacion', 'id']);
     $colCancFolio    = $findCol($colsCanc, ['folio_cita', 'folio', 'id_cita']);
     $colCancMontoB   = $findCol($colsCanc, ['monto_base', 'base', 'costo']);
@@ -116,6 +270,23 @@ try {
     if ($idPacienteInt <= 0) {
         $errorCarga = "No se encontró un ID de paciente válido en la sesión actual.";
     }
+
+    sincronizarEstatusCitasPortal(
+        $conn,
+        $colEstatusCita,
+        $colFolioCita,
+        $colFechaCita,
+        $colHoraCita,
+        $colFechaReg,
+        $esqCitaCancelada,
+        $colCancId,
+        $colCancFolio,
+        $colCancMontoB,
+        $colCancPorc,
+        $colCancMontoD,
+        $colCancFecha,
+        $colCancMotivo
+    );
 
     // =========================================================================
     // 1. CREAR CITA DESDE EL PORTAL DEL PACIENTE
@@ -242,7 +413,6 @@ try {
                     } elseif ($colEstatusCita && $cLow === strtolower($colEstatusCita)) {
                         $mapInsert[$cLow] = ["[$cName]", "'Agendada pendiente de pago'"];
                     } elseif (!$isNull && !$hasDef) {
-                        // Cualquier otra columna NOT NULL sin DEFAULT se rellena de forma segura
                         $pKey = ":extra_" . count($paramsIns);
                         if (in_array($dType, ['int', 'bigint', 'smallint', 'tinyint', 'decimal', 'numeric', 'float', 'real'])) {
                             $paramsIns[$pKey] = 0;
@@ -274,6 +444,162 @@ try {
                     $conn->rollBack();
                 }
                 $erroresCita[] = "Error al guardar la cita: " . $e->getMessage();
+            }
+        }
+    }
+
+    // =========================================================================
+    // 1B. PAGAR CITA DESDE EL PORTAL DEL PACIENTE
+    // =========================================================================
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['pagar_cita']) && $idPacienteInt > 0) {
+        $folioPago = trim($_POST['folio_cita'] ?? '');
+        $metodoPago = trim($_POST['metodo_pago'] ?? 'Tarjeta');
+        if ($metodoPago === '') {
+            $metodoPago = 'Tarjeta';
+        }
+
+        if ($folioPago === '') {
+            $erroresPago[] = "Debe indicar el folio de la cita a pagar.";
+        } else {
+            try {
+                $selEstP = $colEstatusCita ? "c.[$colEstatusCita] AS estatus_cita" : "'Agendada pendiente de pago' AS estatus_cita";
+                $stmtCP = $conn->prepare("
+                    SELECT TOP 1
+                           c.[$colFolioCita] AS folio_cita,
+                           $selEstP,
+                           $exprBase AS monto_consulta
+                    FROM CITA c
+                    LEFT JOIN DOCTOR d ON CAST(c.[$colDocCita] AS VARCHAR(50)) = CAST(d.[$colDocCedula] AS VARCHAR(50))
+                    LEFT JOIN ESPECIALIDAD esp ON d.[$colDocEspFk] = esp.[$colEspId]
+                    WHERE CAST(c.[$colFolioCita] AS VARCHAR(50)) = :folio
+                      AND c.[$colPacCita] = :id_pac
+                ");
+                $stmtCP->execute([':folio' => $folioPago, ':id_pac' => $idPacienteInt]);
+                $citaPago = $stmtCP->fetch();
+
+                if (!$citaPago) {
+                    $erroresPago[] = "No se encontró la cita #$folioPago asociada a tu cuenta.";
+                } else {
+                    $estLowP = strtolower(trim((string)$citaPago['estatus_cita']));
+                    if (strpos($estLowP, 'cancelad') === 0 || $estLowP === 'atendida' || $estLowP === 'no acudió' || $estLowP === 'no acudio') {
+                        $erroresPago[] = "No se puede pagar la cita #$folioPago por su estado actual ('" . $citaPago['estatus_cita'] . "').";
+                    } elseif (strpos($estLowP, 'pagad') === 0) {
+                        $erroresPago[] = "La cita #$folioPago ya se encuentra pagada.";
+                    } else {
+                        $montoPagar = (float)($citaPago['monto_consulta'] ?? 0.0);
+
+                        $conn->beginTransaction();
+
+                        if (!empty($colsPagoCita) && $colPagoFolio) {
+                            $stmtExP = $conn->prepare("SELECT COUNT(*) FROM PAGO_CITA WHERE CAST([$colPagoFolio] AS VARCHAR(50)) = :folio");
+                            $stmtExP->execute([':folio' => $folioPago]);
+                            $yaExistePago = ((int)$stmtExP->fetchColumn() > 0);
+
+                            if ($yaExistePago) {
+                                $setsP = [];
+                                $paramsUP = [':folio' => $folioPago];
+                                if ($colPagoMonto) {
+                                    $setsP[] = "[$colPagoMonto] = :monto";
+                                    $paramsUP[':monto'] = $montoPagar;
+                                }
+                                if ($colPagoEstatus) {
+                                    $setsP[] = "[$colPagoEstatus] = 'Pagada'";
+                                }
+                                if ($colPagoFecha) {
+                                    $setsP[] = "[$colPagoFecha] = GETDATE()";
+                                }
+                                if ($colPagoMetodo) {
+                                    $setsP[] = "[$colPagoMetodo] = :metodo";
+                                    $paramsUP[':metodo'] = $metodoPago;
+                                }
+                                if (!empty($setsP)) {
+                                    $conn->prepare("UPDATE PAGO_CITA SET " . implode(', ', $setsP) . " WHERE CAST([$colPagoFolio] AS VARCHAR(50)) = :folio")
+                                         ->execute($paramsUP);
+                                }
+                            } else {
+                                $colsCalcP = function_exists('obtenerColumnasCalculadas')
+                                    ? array_flip(obtenerColumnasCalculadas($conn, 'PAGO_CITA'))
+                                    : [];
+                                $mapP = [];
+                                $paramsIP = [];
+                                $idxP = 0;
+
+                                foreach ($esqPagoCita as $metaP) {
+                                    $cName = $metaP['COLUMN_NAME'];
+                                    $cLow  = strtolower($cName);
+                                    if (isset($mapP[$cLow])) continue;
+
+                                    $dType   = strtolower($metaP['DATA_TYPE']);
+                                    $isNull  = ($metaP['IS_NULLABLE'] === 'YES');
+                                    $hasDef  = ($metaP['COLUMN_DEFAULT'] !== null);
+                                    $isIdent = ((int)$metaP['IS_IDENTITY'] === 1);
+
+                                    if ($isIdent || isset($colsCalcP[$cLow])) {
+                                        continue;
+                                    }
+
+                                    $valP = null;
+                                    $incP = false;
+
+                                    if ($colPagoId && $cName === $colPagoId && function_exists('obtenerSiguienteId')) {
+                                        $valP = obtenerSiguienteId($conn, 'PAGO_CITA', $colPagoId);
+                                        $incP = true;
+                                    } elseif ($cName === $colPagoFolio) {
+                                        $valP = $citaPago['folio_cita'];
+                                        $incP = true;
+                                    } elseif ($colPagoPacFk && $cName === $colPagoPacFk) {
+                                        $valP = $idPacienteInt;
+                                        $incP = true;
+                                    } elseif ($colPagoMonto && $cName === $colPagoMonto) {
+                                        $valP = $montoPagar;
+                                        $incP = true;
+                                    } elseif ($colPagoEstatus && $cName === $colPagoEstatus) {
+                                        $valP = 'Pagada';
+                                        $incP = true;
+                                    } elseif ($colPagoFecha && $cName === $colPagoFecha) {
+                                        $valP = date('Y-m-d H:i:s');
+                                        $incP = true;
+                                    } elseif ($colPagoMetodo && $cName === $colPagoMetodo) {
+                                        $valP = $metodoPago;
+                                        $incP = true;
+                                    } elseif (!$isNull && !$hasDef) {
+                                        if (in_array($dType, ['int', 'bigint', 'smallint', 'tinyint', 'decimal', 'numeric', 'float', 'real'])) {
+                                            $valP = 0;
+                                        } elseif ($dType === 'bit') {
+                                            $valP = 1;
+                                        } elseif (strpos($dType, 'date') !== false || strpos($dType, 'time') !== false) {
+                                            $valP = date('Y-m-d H:i:s');
+                                        } else {
+                                            $valP = $metodoPago;
+                                        }
+                                        $incP = true;
+                                    }
+
+                                    if ($incP) {
+                                        $pKey = ":pg_" . ($idxP++);
+                                        $mapP[$cLow] = ["[$cName]", $pKey];
+                                        $paramsIP[$pKey] = $valP;
+                                    }
+                                }
+
+                                if (!empty($mapP)) {
+                                    $pCols = array_map(fn($p) => $p[0], array_values($mapP));
+                                    $pVals = array_map(fn($p) => $p[1], array_values($mapP));
+                                    $conn->prepare("INSERT INTO PAGO_CITA (" . implode(', ', $pCols) . ") VALUES (" . implode(', ', $pVals) . ")")
+                                         ->execute($paramsIP);
+                                }
+                            }
+                        }
+
+                        $conn->commit();
+                        $exitoPago = sprintf("Cita #%s pagada por $%.2f (%s).", $folioPago, $montoPagar, $metodoPago);
+                    }
+                }
+            } catch (Throwable $e) {
+                if ($conn->inTransaction()) {
+                    $conn->rollBack();
+                }
+                $erroresPago[] = "Error al registrar el pago: " . $e->getMessage();
             }
         }
     }
@@ -313,39 +639,62 @@ try {
                     $estLow = strtolower(trim((string)$citaRow['estatus_cita']));
                     if (strpos($estLow, 'cancelad') === 0) {
                         $erroresCanc[] = "La cita #$folioCanc ya está cancelada.";
-                    } elseif ($estLow === 'atendida') {
-                        $erroresCanc[] = "No se puede cancelar una cita ya atendida.";
+                    } elseif ($estLow === 'atendida' || $estLow === 'no acudió' || $estLow === 'no acudio') {
+                        $erroresCanc[] = "No se puede cancelar una cita con estatus '" . $citaRow['estatus_cita'] . "'.";
                     } else {
                         $montoBase = (float)($citaRow['monto_base'] ?? 0.0);
-                        $dtCitaObj = DateTime::createFromFormat('Y-m-d H:i', $citaRow['fecha_cita'] . ' ' . substr((string)$citaRow['hora_cita'], 0, 5));
-                        $ahoraObj  = new DateTime();
+                        $estaPagada = (strpos($estLow, 'pagad') === 0);
 
-                        if ($tieneFnPorcentaje && $tieneFnMonto && $dtCitaObj) {
-                            $stmtFn = $conn->prepare("
-                                SELECT
-                                    CAST(dbo.fn_CalcularPorcentajeReembolso(:fh_cita, :fh_ref) AS DECIMAL(5,2)) AS pct,
-                                    CAST(dbo.fn_CalcularMontoDevolucion(:base_m, :fh_cita2, :fh_ref2) AS DECIMAL(10,2)) AS monto_dev
-                            ");
-                            $fhCitaStr = $dtCitaObj->format('Y-m-d H:i:s');
-                            $fhRefStr  = $ahoraObj->format('Y-m-d H:i:s');
-                            $stmtFn->execute([
-                                ':fh_cita'  => $fhCitaStr,
-                                ':fh_ref'   => $fhRefStr,
-                                ':base_m'   => $montoBase,
-                                ':fh_cita2' => $fhCitaStr,
-                                ':fh_ref2'  => $fhRefStr
-                            ]);
-                            $fnRes = $stmtFn->fetch();
-                            $porcentajeDev = (float)($fnRes['pct'] ?? 0.0);
-                            $montoDevuelto = (float)($fnRes['monto_dev'] ?? 0.0);
-                        } elseif (function_exists('calcularReembolsoPorAnticipacion')) {
-                            $calc = calcularReembolsoPorAnticipacion($montoBase, $dtCitaObj ?: null, $ahoraObj);
-                            $porcentajeDev = (float)$calc['porcentaje'];
-                            $montoDevuelto = (float)$calc['monto_devuelto'];
+                        if (!empty($colsPagoCita) && $colPagoFolio && $colPagoMonto) {
+                            $stmtPag = $conn->prepare("
+                                SELECT TOP 1 CAST(ISNULL([$colPagoMonto], 0) AS DECIMAL(10,2)) AS monto_pag
+                                FROM PAGO_CITA
+                                WHERE CAST([$colPagoFolio] AS VARCHAR(50)) = :folio
+                                ORDER BY " . ($colPagoId ? "[$colPagoId] DESC" : "[$colPagoFolio]")
+                            );
+                            $stmtPag->execute([':folio' => $folioCanc]);
+                            $pagVal = $stmtPag->fetchColumn();
+                            if ($pagVal !== false && $pagVal !== null) {
+                                $montoBase = (float)$pagVal;
+                                $estaPagada = ($montoBase > 0 || strpos($estLow, 'pagad') === 0);
+                            }
+                        }
+
+                        if (!$estaPagada) {
+                            $montoBase = 0.0;
+                            $porcentajeDev = 0.0;
+                            $montoDevuelto = 0.0;
                         } else {
-                            $horasAnt = $dtCitaObj ? (($dtCitaObj->getTimestamp() - $ahoraObj->getTimestamp()) / 3600.0) : 0.0;
-                            $porcentajeDev = ($horasAnt >= 48.0) ? 100.0 : (($horasAnt >= 24.0) ? 50.0 : 0.0);
-                            $montoDevuelto = round($montoBase * ($porcentajeDev / 100.0), 2);
+                            $dtCitaObj = DateTime::createFromFormat('Y-m-d H:i', $citaRow['fecha_cita'] . ' ' . substr((string)$citaRow['hora_cita'], 0, 5));
+                            $ahoraObj  = new DateTime();
+
+                            if ($tieneFnPorcentaje && $tieneFnMonto && $dtCitaObj) {
+                                $stmtFn = $conn->prepare("
+                                    SELECT
+                                        CAST(dbo.fn_CalcularPorcentajeReembolso(:fh_cita, :fh_ref) AS DECIMAL(5,2)) AS pct,
+                                        CAST(dbo.fn_CalcularMontoDevolucion(:base_m, :fh_cita2, :fh_ref2) AS DECIMAL(10,2)) AS monto_dev
+                                ");
+                                $fhCitaStr = $dtCitaObj->format('Y-m-d H:i:s');
+                                $fhRefStr  = $ahoraObj->format('Y-m-d H:i:s');
+                                $stmtFn->execute([
+                                    ':fh_cita'  => $fhCitaStr,
+                                    ':fh_ref'   => $fhRefStr,
+                                    ':base_m'   => $montoBase,
+                                    ':fh_cita2' => $fhCitaStr,
+                                    ':fh_ref2'  => $fhRefStr
+                                ]);
+                                $fnRes = $stmtFn->fetch();
+                                $porcentajeDev = (float)($fnRes['pct'] ?? 0.0);
+                                $montoDevuelto = (float)($fnRes['monto_dev'] ?? 0.0);
+                            } elseif (function_exists('calcularReembolsoPorAnticipacion')) {
+                                $calc = calcularReembolsoPorAnticipacion($montoBase, $dtCitaObj ?: null, $ahoraObj);
+                                $porcentajeDev = (float)$calc['porcentaje'];
+                                $montoDevuelto = (float)$calc['monto_devuelto'];
+                            } else {
+                                $horasAnt = $dtCitaObj ? (($dtCitaObj->getTimestamp() - $ahoraObj->getTimestamp()) / 3600.0) : 0.0;
+                                $porcentajeDev = ($horasAnt >= 48.0) ? 100.0 : (($horasAnt >= 24.0) ? 50.0 : 0.0);
+                                $montoDevuelto = round($montoBase * ($porcentajeDev / 100.0), 2);
+                            }
                         }
 
                         $conn->beginTransaction();
@@ -506,7 +855,7 @@ try {
             }
         }
 
-        $filtroActivas = $colEstatusCita ? "AND LOWER(c.[$colEstatusCita]) NOT LIKE 'cancelad%'" : "";
+        $filtroActivas = $colEstatusCita ? "AND LOWER(c.[$colEstatusCita]) NOT LIKE 'cancelad%' AND LOWER(c.[$colEstatusCita]) NOT IN ('no acudió', 'no acudio')" : "";
         $rowsOcup = $conn->query("
             SELECT c.[$colDocCita] AS cedula,
                    c.[$colPacCita] AS id_paciente,
@@ -541,7 +890,7 @@ try {
             LEFT JOIN EMPLEADO e ON d.[$colDocEmpFk] = e.[$colEmpNum]
             LEFT JOIN ESPECIALIDAD esp ON d.[$colDocEspFk] = esp.[$colEspId]
             WHERE c.[$colPacCita] = :id_pac
-            ORDER BY c.[$colFechaCita] DESC, c.[$colHoraCita] DESC
+            ORDER BY c.[$colFolioCita] DESC
         ";
         $stmtMis = $conn->prepare($sqlMisCitas);
         $stmtMis->execute([':id_pac' => $idPacienteInt]);
@@ -569,7 +918,7 @@ $nombreSaludo       = function_exists('aUtf8') ? aUtf8((string)$nombrePaciente) 
     <link rel="stylesheet" href="estilos.css">
     <style>
         .portal-topbar {
-            max-width: 1020px;
+            max-width: 1080px;
             margin: 2rem auto 1rem;
             padding: 1.25rem 1.5rem;
             background: #0b5ed7;
@@ -602,7 +951,7 @@ $nombreSaludo       = function_exists('aUtf8') ? aUtf8((string)$nombrePaciente) 
             background: #e9f1ff;
         }
         .portal-contenedor {
-            max-width: 1020px;
+            max-width: 1080px;
             margin: 0 auto 2.5rem;
             background: #fff;
             padding: 1.5rem;
@@ -658,6 +1007,16 @@ $nombreSaludo       = function_exists('aUtf8') ? aUtf8((string)$nombrePaciente) 
             border-radius: 6px;
             font-weight: 600;
             cursor: pointer;
+        }
+        .btn-pagar-cita {
+            background: #16a34a;
+            color: #fff;
+            border: none;
+            padding: 0.4rem 0.75rem;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            font-size: 0.85rem;
         }
         .btn-cancelar-cita {
             background: #dc2626;
@@ -767,6 +1126,21 @@ $nombreSaludo       = function_exists('aUtf8') ? aUtf8((string)$nombrePaciente) 
         <section>
             <h2>Mis citas</h2>
 
+            <?php if ($exitoPago !== ''): ?>
+                <div class="alerta-exito"><?= htmlspecialchars($exitoPago, ENT_QUOTES, 'UTF-8') ?></div>
+            <?php endif; ?>
+
+            <?php if (!empty($erroresPago)): ?>
+                <div class="alerta-error">
+                    <strong>No se pudo procesar el pago:</strong>
+                    <ul style="margin: 0.4rem 0 0 1.2rem;">
+                        <?php foreach ($erroresPago as $err): ?>
+                            <li><?= htmlspecialchars($err, ENT_QUOTES, 'UTF-8') ?></li>
+                        <?php endforeach; ?>
+                    </ul>
+                </div>
+            <?php endif; ?>
+
             <?php if ($exitoCanc !== ''): ?>
                 <div class="alerta-exito"><?= htmlspecialchars($exitoCanc, ENT_QUOTES, 'UTF-8') ?></div>
             <?php endif; ?>
@@ -795,17 +1169,22 @@ $nombreSaludo       = function_exists('aUtf8') ? aUtf8((string)$nombrePaciente) 
                                 <th>Fecha</th>
                                 <th>Hora</th>
                                 <th>Médico / Especialidad</th>
+                                <th>Monto</th>
                                 <th>Estado</th>
-                                <th>Cancelar</th>
+                                <th>Acciones</th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php foreach ($citas as $cita): ?>
                                 <?php
-                                    $folioTxt = (string)($cita['folio_cita'] ?? '');
-                                    $estTxt   = (string)($cita['estatus_cita'] ?? '');
-                                    $estLow   = strtolower(trim($estTxt));
-                                    $puedeCanc = (strpos($estLow, 'cancelad') !== 0 && $estLow !== 'atendida' && $estLow !== 'no acudió');
+                                    $folioTxt   = (string)($cita['folio_cita'] ?? '');
+                                    $estTxt     = (string)($cita['estatus_cita'] ?? '');
+                                    $estLow     = strtolower(trim($estTxt));
+                                    $costoNum   = (float)($cita['costo_consulta'] ?? 0.0);
+                                    $esCerrada  = (strpos($estLow, 'cancelad') === 0 || $estLow === 'atendida' || $estLow === 'no acudió' || $estLow === 'no acudio');
+                                    $yaPagada   = (strpos($estLow, 'pagad') === 0);
+                                    $puedePagar = (!$esCerrada && !$yaPagada && $folioTxt !== '');
+                                    $puedeCanc  = (!$esCerrada && $folioTxt !== '');
 
                                     $docNom = trim((string)($cita['doc_nombre'] ?? '') . ' ' . (string)($cita['doc_paterno'] ?? ''));
                                     $espNom = (string)($cita['nombre_especialidad'] ?? '');
@@ -820,20 +1199,37 @@ $nombreSaludo       = function_exists('aUtf8') ? aUtf8((string)$nombrePaciente) 
                                     <td><?= htmlspecialchars((string)($cita['fecha_cita'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
                                     <td><?= htmlspecialchars((string)($cita['hora_cita'] ?? ''), ENT_QUOTES, 'UTF-8') ?></td>
                                     <td><?= htmlspecialchars($docDisplay, ENT_QUOTES, 'UTF-8') ?></td>
+                                    <td>$<?= number_format($costoNum, 2) ?></td>
                                     <td><?= htmlspecialchars($estTxt, ENT_QUOTES, 'UTF-8') ?></td>
                                     <td>
-                                        <?php if ($puedeCanc && $folioTxt !== ''): ?>
-                                            <form method="POST" action="portal_paciente.php"
-                                                  onsubmit="return confirm('¿Seguro que deseas cancelar la cita #<?= htmlspecialchars($folioTxt, ENT_QUOTES, 'UTF-8') ?>?');"
-                                                  style="display: inline-flex; gap: 0.4rem; align-items: center; margin: 0;">
-                                                <input type="hidden" name="folio_cita" value="<?= htmlspecialchars($folioTxt, ENT_QUOTES, 'UTF-8') ?>">
-                                                <input type="text" name="motivo_cancelacion" placeholder="Motivo (opcional)"
-                                                       style="padding: 0.35rem 0.5rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; width: 140px;">
-                                                <button type="submit" name="cancelar_cita" class="btn-cancelar-cita">Cancelar</button>
-                                            </form>
-                                        <?php else: ?>
-                                            <span style="color: #64748b; font-size: 0.85rem;">—</span>
-                                        <?php endif; ?>
+                                        <div style="display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center;">
+                                            <?php if ($puedePagar): ?>
+                                                <form method="POST" action="portal_paciente.php"
+                                                      onsubmit="return confirm('¿Confirmar pago de $<?= number_format($costoNum, 2) ?> para la cita #<?= htmlspecialchars($folioTxt, ENT_QUOTES, 'UTF-8') ?>?');"
+                                                      style="display: inline-flex; gap: 0.35rem; align-items: center; margin: 0;">
+                                                    <input type="hidden" name="folio_cita" value="<?= htmlspecialchars($folioTxt, ENT_QUOTES, 'UTF-8') ?>">
+                                                    <select name="metodo_pago" style="padding: 0.35rem 0.45rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem;">
+                                                        <option value="Tarjeta">Tarjeta</option>
+                                                        <option value="Efectivo">Efectivo</option>
+                                                        <option value="Transferencia">Transferencia</option>
+                                                    </select>
+                                                    <button type="submit" name="pagar_cita" class="btn-pagar-cita">Pagar</button>
+                                                </form>
+                                            <?php endif; ?>
+
+                                            <?php if ($puedeCanc): ?>
+                                                <form method="POST" action="portal_paciente.php"
+                                                      onsubmit="return confirm('¿Seguro que deseas cancelar la cita #<?= htmlspecialchars($folioTxt, ENT_QUOTES, 'UTF-8') ?>?');"
+                                                      style="display: inline-flex; gap: 0.35rem; align-items: center; margin: 0;">
+                                                    <input type="hidden" name="folio_cita" value="<?= htmlspecialchars($folioTxt, ENT_QUOTES, 'UTF-8') ?>">
+                                                    <input type="text" name="motivo_cancelacion" placeholder="Motivo (opcional)"
+                                                           style="padding: 0.35rem 0.5rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.85rem; width: 130px;">
+                                                    <button type="submit" name="cancelar_cita" class="btn-cancelar-cita">Cancelar</button>
+                                                </form>
+                                            <?php elseif (!$puedePagar): ?>
+                                                <span style="color: #64748b; font-size: 0.85rem;">—</span>
+                                            <?php endif; ?>
+                                        </div>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
